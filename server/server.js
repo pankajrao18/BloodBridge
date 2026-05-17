@@ -35,10 +35,15 @@ const server = http.createServer(app)
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:3000'
 
 // CORS must be registered before rate limiting so OPTIONS preflight never gets blocked
-const allowedOrigins = [FRONTEND_URL, 'http://localhost:3000', 'http://127.0.0.1:3000']
 app.use(cors({
   origin: (origin, cb) => {
-    if (!origin || allowedOrigins.includes(origin)) return cb(null, true)
+    if (!origin) return cb(null, true)
+    if (
+      origin === FRONTEND_URL ||
+      origin === 'http://localhost:3000' ||
+      origin === 'http://127.0.0.1:3000' ||
+      /\.vercel\.app$/.test(origin)
+    ) return cb(null, true)
     cb(new Error(`CORS: origin ${origin} not allowed`))
   },
   credentials: true,
@@ -87,7 +92,14 @@ app.use('/api/auth/register', authLimiter)
 if (process.env.NODE_ENV !== 'test') app.use(morgan('dev'))
 
 const io = new Server(server, {
-  cors: { origin: FRONTEND_URL, methods: ['GET', 'POST', 'PUT', 'DELETE'] }
+  cors: {
+    origin: (origin, cb) => {
+      if (!origin || /\.vercel\.app$/.test(origin) || origin === FRONTEND_URL)
+        return cb(null, true)
+      cb(new Error('CORS blocked'))
+    },
+    methods: ['GET', 'POST', 'PUT', 'DELETE']
+  }
 })
 
 app.get('/', (req, res) => {
